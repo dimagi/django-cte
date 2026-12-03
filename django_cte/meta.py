@@ -71,10 +71,10 @@ class CTEColumn(Expression):
         column = ref.target.column if isinstance(ref, Col) else self.name
         return "%s.%s" % (qn(self.table_alias), qn(column)), []
 
-    def relabeled_clone(self, relabels):
-        if self.table_alias is not None and self.table_alias in relabels:
+    def relabeled_clone(self, change_map):
+        if self.table_alias is not None and self.table_alias in change_map:
             clone = self.copy()
-            clone.table_alias = relabels[self.table_alias]
+            clone.table_alias = change_map[self.table_alias]
             return clone
         return self
 
