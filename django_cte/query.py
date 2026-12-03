@@ -120,10 +120,11 @@ def generate_cte_sql(connection, query, as_sql):
         # Always use WITH RECURSIVE
         # https://www.postgresql.org/message-id/13122.1339829536%40sss.pgh.pa.us
         sql.extend(["WITH RECURSIVE", ", ".join(ctes)])
-    base_sql, base_params = as_sql()
-
-    if explain_query_or_info:
-        setattr(query, explain_attribute, explain_query_or_info)
+    try:
+        base_sql, base_params = as_sql()
+    finally:
+        if explain_query_or_info:
+            setattr(query, explain_attribute, explain_query_or_info)
 
     sql.append(base_sql)
     params.extend(base_params)

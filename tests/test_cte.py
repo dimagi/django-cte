@@ -573,6 +573,24 @@ class TestCTE(TestCase):
 
         self.assertIsInstance(orders.explain(), str)
 
+    @pytest.mark.skipif(
+        django.VERSION < (5, 1),
+        reason="Django < 5.1 explain() crashes on an empty result set",
+    )
+    def test_explain_empty_result_set(self):
+        """
+        Verifies that .explain() does not crash when the main query's WHERE
+        raises EmptyResultSet
+        """
+        totals = CTE(Order.objects.values("region_id"), name="totals")
+        orders = with_cte(
+            totals,
+            select=totals.join(Order, region=totals.col.region_id)
+            .filter(pk__in=[]),
+        )
+
+        self.assertEqual(orders.explain(), "")
+
     def test_empty_result_set_cte(self):
         """
         Verifies that the CTEQueryCompiler can handle empty result sets in the
