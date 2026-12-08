@@ -774,6 +774,16 @@ class TestCTE(TestCase):
         self.assertEqual(deferred.get_deferred_fields(), {"amount"})
         self.assertEqual(deferred.region_id, "mercury")
 
+    def test_queryset_select_related(self):
+        cte = CTE(Order.objects.filter(region__parent="sun"))
+        qs = with_cte(cte, select=cte).select_related("user").order_by("id")
+
+        with self.assertNumQueries(1):
+            data = [(order.amount, order.user.name) for order in qs]
+
+        amounts = [10, 11, 12, 20, 21, 22, 23, 30, 31, 32, 33, 40, 41, 42]
+        self.assertEqual(data, [(amount, "admin") for amount in amounts])
+
     def test_unpickle_pre_v3_cached_results(self):
         # This verifies correct behavior of unpickling v2 pickle state.
         # It does not replicate the JITMixin pickle bug fixed in v5.0.0.
