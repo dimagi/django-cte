@@ -3,7 +3,7 @@ from unittest import SkipTest
 import django
 from django.db import OperationalError, ProgrammingError
 from django.db.models import Window
-from django.db.models.functions import Rank
+from django.db.models.functions import Rank, RowNumber
 from django.test import TestCase
 
 from django_cte import CTE, with_cte
@@ -43,3 +43,33 @@ class WindowFunctions(TestCase):
             raise
         if django.VERSION < (5, 2):
             assert 0, "unexpected pass"
+
+    def test_filtered_window_on_cte(self):
+        cte = CTE(
+            Region.objects.filter(parent_id="sun").annotate(
+                rn=Window(RowNumber(), order_by="name"),
+            )
+        )
+        ranked = with_cte(cte, select=cte.queryset()).annotate(
+            rank=Window(RowNumber(), order_by="rn")
+        ).order_by("rank")
+        for qs, names, expected_params in (
+            (ranked, ["earth", "mars", "mercury", "venus"], ("sun",)),
+            (ranked.filter(rank=2), ["mars"], ("sun", 2)),
+        ):
+            with self.subTest(names=names):
+                self.assertEqual([region.name for region in qs], names)
+                sql, params = qs.query.sql_with_params()
+                self.assertEqual(params, expected_params)
+                self.assertEqual(sql.count("WITH RECURSIVE"), 1)
+
+    def test_filtered_window_keeps_nested_cte(self):
+        moons = CTE(Region.objects.filter(parent_id="mars"), name="moons")
+        planets = CTE(Region.objects.filter(parent_id="sun"), name="planets")
+        qs = with_cte(planets, select=planets.queryset()).filter(
+            name__in=with_cte(moons, select=moons.queryset()).values("parent_id")
+        ).annotate(rank=Window(RowNumber(), order_by="name")).filter(rank=1)
+        self.assertEqual([region.name for region in qs], ["mars"])
+        sql, params = qs.query.sql_with_params()
+        self.assertEqual(params, ("sun", "mars", 1))
+        self.assertEqual(sql.count("WITH RECURSIVE"), 2)
