@@ -1,5 +1,10 @@
 # Django CTE change log
 
+## Unreleased
+
+- Fixed `with_cte(cte, select=queryset)` adding the CTE to `queryset` itself.
+  It now returns a copy with the CTE added and leaves `queryset` unchanged.
+
 ## 5.0.1 - 2026-10-27
 
 - Restored unpickling of CTEs pickled with django-cte versions prior to 3.0.

@@ -25,7 +25,9 @@ def with_cte(*ctes, select):
     """
     if isinstance(select, CTE):
         select = select.queryset()
-    elif not isinstance(select, QuerySet):
+    elif isinstance(select, QuerySet):
+        select = select.all()
+    else:
         select = select._default_manager.all()
     jit_mixin(select.query, CTEQuery)
     select.query._with_ctes += ctes
