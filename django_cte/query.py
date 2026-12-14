@@ -158,6 +158,17 @@ class CTECompiler(JITMixin):
             return super(CTECompiler, self).as_sql(*args, **kwargs)
         return generate_cte_sql(self.connection, self.query, _as_sql)
 
+    def get_qualify_sql(self):
+        # Django clones the query for its window-filter subquery. The outer
+        # compiler already emits these CTEs, which are visible to that subquery.
+        query = self.query
+        self.query = query.clone()
+        self.query._with_ctes = ()
+        try:
+            return super().get_qualify_sql()
+        finally:
+            self.query = query
+
 
 class NoAliasQuery(JITMixin):
     """Mixin for django.db.models.sql.compiler.Query"""
