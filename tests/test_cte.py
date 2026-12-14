@@ -1010,3 +1010,34 @@ class TestCTE(TestCase):
                 'test2': "test_user",
             }
         ])
+
+    def test_with_cte_does_not_modify_queryset(self):
+        totals = CTE(
+            Order.objects
+            .values("region_id")
+            .annotate(total=Sum("amount"))
+        )
+        orders = totals.join(Order, region=totals.col.region_id)
+        query = str(orders.query)
+
+        orders_with_cte = with_cte(totals, select=orders)
+
+        self.assertEqual(str(orders.query), query)
+        self.assertTrue(
+            str(orders_with_cte.query).startswith('WITH RECURSIVE "cte"'))
+
+    def test_with_cte_twice_on_same_queryset(self):
+        totals = CTE(
+            Order.objects
+            .values("region_id")
+            .annotate(total=Sum("amount"))
+        )
+        orders = totals.join(Order, region=totals.col.region_id)
+
+        # Each call must add the CTE to its own copy of the queryset,
+        # otherwise the WITH clause would contain the same CTE twice.
+        first = with_cte(totals, select=orders)
+        second = with_cte(totals, select=orders)
+
+        self.assertEqual(len(first), 22)
+        self.assertEqual(len(second), 22)
