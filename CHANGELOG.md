@@ -5,6 +5,9 @@
 - Fixed `with_cte(cte, select=queryset)` adding the CTE to `queryset` itself.
   It now returns a copy with the CTE added and leaves `queryset` unchanged
   ([#159](https://github.com/dimagi/django-cte/pull/159)).
+- Fixed queries returning no rows when a CTE with a known-empty result (such
+  as `filter(id__in=[])`) is referenced only in a subquery, for example in
+  `exclude()` or `Exists()`, or when the query is a union.
 
 ## 5.0.1 - 2026-10-27
 
