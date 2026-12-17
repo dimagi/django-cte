@@ -1,6 +1,7 @@
 import django
 from django.core.exceptions import EmptyResultSet
 from django.db.models.sql.constants import LOUTER
+from django.db.models.sql.datastructures import BaseTable
 
 from .jitmixin import JITMixin, jit_mixin
 from .join import QJoin
@@ -75,9 +76,12 @@ def generate_cte_sql(connection, query, as_sql):
         if django.VERSION > (4, 2):
             _ignore_with_col_aliases(cte.query)
 
+        # An empty CTE makes the whole query empty only when the query
+        # selects from the CTE or inner joins it.
         alias = query.alias_map.get(cte.name)
-        should_elide_empty = (
-                not isinstance(alias, QJoin) or alias.join_type != LOUTER
+        should_elide_empty = not query.combinator and (
+            isinstance(alias, BaseTable)
+            or (isinstance(alias, QJoin) and alias.join_type != LOUTER)
         )
 
         compiler = cte.query.get_compiler(

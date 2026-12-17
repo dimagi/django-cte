@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 import django
-from django.db.models import IntegerField, TextField
+from django.db.models import IntegerField, Q, TextField
 from django.db.models.aggregates import Count, Max, Min, Sum
 from django.db.models.expressions import (
     Exists, ExpressionWrapper, F, OuterRef, Subquery,
@@ -629,6 +629,74 @@ class TestCTE(TestCase):
         )
 
         self.assertEqual(len(orders), 22)
+
+    def test_exclude_on_empty_result_set_cte(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        orders = with_cte(
+            cte,
+            select=Order.objects.exclude(id__in=cte.queryset().values("id")),
+        )
+
+        self.assertEqual(len(orders), 22)
+
+    def test_exists_on_empty_result_set_cte(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        orders = with_cte(
+            cte,
+            select=Order.objects.annotate(
+                in_cte=Exists(cte.queryset().filter(id=OuterRef("id"))),
+            ),
+        )
+
+        self.assertEqual([o.in_cte for o in orders], [False] * 22)
+
+    def test_subquery_on_empty_result_set_cte(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        orders = with_cte(
+            cte,
+            select=Order.objects.annotate(
+                cte_amount=Subquery(
+                    cte.queryset()
+                    .filter(id=OuterRef("id"))
+                    .values("amount")
+                ),
+            ),
+        )
+
+        self.assertEqual([o.cte_amount for o in orders], [None] * 22)
+
+    def test_or_filter_on_empty_result_set_cte(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        orders = with_cte(
+            cte,
+            select=Order.objects.filter(
+                Q(id__in=cte.queryset().values("id")) | Q(region="earth")
+            ),
+        )
+
+        self.assertEqual(
+            len(orders),
+            Order.objects.filter(region="earth").count(),
+        )
+        self.assertGreater(len(orders), 0)
+
+    def test_union_with_empty_result_set_cte(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        orders = with_cte(
+            cte,
+            select=cte.queryset().values_list("id"),
+        ).union(Order.objects.values_list("id"))
+
+        self.assertEqual(len(orders), 22)
+
+    def test_empty_result_set_cte_does_not_hit_database(self):
+        cte = CTE(Order.objects.filter(id__in=[]), name="cte")
+        selected = with_cte(cte, select=cte.queryset())
+        joined = with_cte(cte, select=cte.join(Order, id=cte.col.id))
+
+        with self.assertNumQueries(0):
+            self.assertEqual(len(selected), 0)
+            self.assertEqual(len(joined), 0)
 
     def test_union_query_with_cte(self):
         orders = (
